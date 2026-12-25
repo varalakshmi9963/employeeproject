@@ -1,0 +1,143 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Employee Details</title>
+  <style>
+    body { font-family: Arial, sans-serif; background: #f3f6fa; margin: 0; }
+    .card { max-width: 760px; margin: 40px auto; padding: 28px; background: white; border-radius: 10px; box-shadow: 0 4px 16px rgba(0,0,0,.12); }
+    h1 { margin-top: 0; }
+    table { width: 100%; border-collapse: collapse; }
+    th, td { padding: 12px; border-bottom: 1px solid #ddd; text-align: left; }
+    th { width: 35%; background: #edf4fb; }
+    .section { margin-top: 24px; }
+    video, canvas, img { display: block; max-width: 100%; border: 1px solid #bbb; background: #fff; }
+    video { width: 400px; height: 300px; }
+    canvas { touch-action: none; }
+    #capturedPhoto { width: 400px; height: 300px; object-fit: contain; }
+    [hidden] { display: none !important; }
+    button { margin: 10px 8px 10px 0; padding: 10px 14px; border: 0; border-radius: 5px; background: #0066cc; color: white; cursor: pointer; }
+    button:disabled { background: #9bb7d1; cursor: not-allowed; }
+  </style>
+</head>
+<body>
+  <main class="card">
+    <h1>Employee Details</h1>
+    <table>
+      <tr><th>Employee Name</th><td id="employeeName"></td></tr>
+    </table>
+
+    <section class="section">
+      <h2>Capture Photo</h2>
+      <video id="video" autoplay playsinline></video>
+      <canvas id="photoCanvas" width="400" height="300" hidden></canvas>
+      <img id="capturedPhoto" alt="Captured employee photo" hidden>
+      <button id="startCamera" type="button">Start Camera</button>
+      <button id="capturePhoto" type="button" disabled>Capture Photo</button>
+    </section>
+
+    <section class="section">
+      <h2>Sign Here</h2>
+      <canvas id="signCanvas" width="400" height="150"></canvas>
+      <button id="clearSignature" type="button">Clear Signature</button>
+      <button id="merge" type="button" disabled>Merge Photo + Signature</button>
+      <img id="mergeImage" width="400" alt="Merged photo and signature">
+    </section>
+  </main>
+  <script>
+    const employee = JSON.parse(localStorage.getItem('registeredEmployee') || 'null');
+    if (employee) {
+      document.getElementById('employeeName').textContent = employee.name;
+    }
+
+    const video = document.getElementById('video');
+    const photoCanvas = document.getElementById('photoCanvas');
+    const photoContext = photoCanvas.getContext('2d');
+    const capturedPhoto = document.getElementById('capturedPhoto');
+    const signCanvas = document.getElementById('signCanvas');
+    const signContext = signCanvas.getContext('2d');
+    const captureButton = document.getElementById('capturePhoto');
+    const mergeButton = document.getElementById('merge');
+    let cameraStream = null;
+    let photoCaptured = false;
+
+    document.getElementById('startCamera').addEventListener('click', async function() {
+      try {
+        cameraStream = await navigator.mediaDevices.getUserMedia({ video: true, audio: false });
+        video.srcObject = cameraStream;
+        await video.play();
+        captureButton.disabled = false;
+      } catch (error) {
+        alert('Unable to access the camera. Allow camera permission and try again.');
+      }
+    });
+
+    captureButton.addEventListener('click', function() {
+      if (video.readyState < 2) {
+        alert('Camera is not ready yet. Please wait a moment.');
+        return;
+      }
+      photoContext.drawImage(video, 0, 0, photoCanvas.width, photoCanvas.height);
+      photoCaptured = true;
+      capturedPhoto.src = photoCanvas.toDataURL('image/png');
+      capturedPhoto.hidden = false;
+      video.pause();
+      video.hidden = true;
+      mergeButton.disabled = false;
+      if (cameraStream) {
+        cameraStream.getTracks().forEach(track => track.stop());
+      }
+    });
+
+    let drawing = false;
+    signContext.lineWidth = 2;
+    signContext.lineCap = 'round';
+    signContext.strokeStyle = '#111';
+
+    function getCanvasPoint(event) {
+      const rect = signCanvas.getBoundingClientRect();
+      return {
+        x: (event.clientX - rect.left) * signCanvas.width / rect.width,
+        y: (event.clientY - rect.top) * signCanvas.height / rect.height
+      };
+    }
+
+    signCanvas.addEventListener('pointerdown', function(event) {
+      drawing = true;
+      signCanvas.setPointerCapture(event.pointerId);
+      const point = getCanvasPoint(event);
+      signContext.beginPath();
+      signContext.moveTo(point.x, point.y);
+    });
+    signCanvas.addEventListener('pointermove', function(event) {
+      if (!drawing) return;
+      const point = getCanvasPoint(event);
+      signContext.lineTo(point.x, point.y);
+      signContext.stroke();
+    });
+    signCanvas.addEventListener('pointerup', function() { drawing = false; });
+    signCanvas.addEventListener('pointerleave', function() { drawing = false; });
+
+    document.getElementById('clearSignature').addEventListener('click', function() {
+      signContext.clearRect(0, 0, signCanvas.width, signCanvas.height);
+    });
+
+    document.getElementById('merge').addEventListener('click', function() {
+      if (!photoCaptured) {
+        alert('Capture a photo first.');
+        return;
+      }
+      const mergedCanvas = document.createElement('canvas');
+      mergedCanvas.width = 400;
+      mergedCanvas.height = 450;
+      const mergedContext = mergedCanvas.getContext('2d');
+      mergedContext.fillStyle = '#fff';
+      mergedContext.fillRect(0, 0, mergedCanvas.width, mergedCanvas.height);
+      mergedContext.drawImage(photoCanvas, 0, 0);
+      mergedContext.drawImage(signCanvas, 0, 300);
+      document.getElementById('mergeImage').src = mergedCanvas.toDataURL('image/png');
+    });
+  </script>
+</body>
+</html>
